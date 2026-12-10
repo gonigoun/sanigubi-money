@@ -10,7 +10,7 @@ with sync_playwright() as p:
     pg.goto(BASE+'?mock#admin'); pg.evaluate('localStorage.clear()'); pg.reload()
     pg.click('#login'); pg.click('#seed'); pg.wait_for_selector('.mlist li >> text=10월', timeout=20000)
     print('목록 첫 줄:', pg.locator('.mlist li').first.inner_text().replace('\n',' ')[:40])
-    pg.goto(BASE+'?mock'); pg.wait_for_selector('.chip')
+    pg.goto(BASE+'?mock&now=2026-11'); pg.wait_for_selector('.chip')
     chips=[c.inner_text() for c in pg.locator('.chip').all()][:3]; print('칩:', chips)
     assert chips[0].startswith('11월') and '정산 중' in chips[0]
     print('처음 선택:', pg.locator('.chip[aria-pressed=true]').inner_text())
@@ -22,14 +22,14 @@ with sync_playwright() as p:
     pg.locator('.irow input.amt').nth(0).fill('2000000'); pg.locator('.irow input.amt').nth(1).fill('900000')
     pg.click('#saveBtn'); pg.wait_for_selector('#statusBtn >> text=정산 완료'); 
     pg.screenshot(path=f'{OUT}/s3-editor-progress.png', full_page=True)
-    pg.goto(BASE+'?mock'); pg.wait_for_selector('.chip')
+    pg.goto(BASE+'?mock&now=2026-11'); pg.wait_for_selector('.chip')
     print('입력 후 칩:', pg.locator('.chip').first.inner_text(), '| 잔액:', pg.inner_text('.balance .amt'))
     assert money(pg.inner_text('.balance .amt'))==5516245
     pg.locator('.chip').first.click(); pg.wait_for_selector('.pending'); print('11월(정산 중) 잔액칸:', pg.inner_text('.sum .end .v'))
     pg.screenshot(path=f'{OUT}/s4-progress-month.png')
     # 완료
     pg.goto(BASE+'?mock#admin/2026-11'); pg.wait_for_selector('#statusBtn'); pg.click('#statusBtn'); pg.wait_for_selector('#statusBtn >> text=되돌리기')
-    pg.goto(BASE+'?mock'); pg.wait_for_selector('.chip')
+    pg.goto(BASE+'?mock&now=2026-11'); pg.wait_for_selector('.chip')
     print('완료 후 칩:', pg.locator('.chip').first.inner_text(), '| 잔액:', pg.inner_text('.balance .amt'), '| 정산중 칩 수:', pg.locator('.chip.progress').count())
     assert money(pg.inner_text('.balance .amt'))==5516245+1100000
     pg.screenshot(path=f'{OUT}/s5-done.png')

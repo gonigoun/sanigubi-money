@@ -16,5 +16,7 @@ export const firebaseConfig = {
 //   appId: "..."
 // };
 
-// 관리 화면을 쓸 수 있는 Google 계정 — firestore.rules 의 목록과 꼭 같게 맞춰 주세요.
-export const ADMIN_EMAILS = ['gonigoun@gmail.com'];
+// 사이트 주인 Google 계정 — 언제나 관리자이고, 다른 사람의 관리자 신청을 승인·해제할 수 있어요.
+// firestore.rules 의 isOwner() 목록과 꼭 같게 맞춰 주세요.
+export const OWNER_EMAILS = ['gonigoun@gmail.com'];
+export const ADMIN_EMAILS = OWNER_EMAILS; // 예전 이름 (호환용)

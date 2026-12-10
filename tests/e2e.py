@@ -25,7 +25,7 @@ with sync_playwright() as p:
     assert money(pg.inner_text('.sum .end .v'))==7908400
     # 편집: 10월에 사진 2장 추가 + 금액 수정 확인
     pg.goto(BASE+'?mock#admin/2026-10'); pg.wait_for_selector('#pfile', state='attached')
-    pg.set_input_files('#pfile',['/home/claude/sm/seed/receipts/2026-10/r1-gimbap.jpg','/home/claude/sm/seed/receipts/2026-10/r3-coupang.jpg'])
+    pg.set_input_files('#pfile',['/home/claude/sanigubi-money/seed/receipts/2026-10/r1-gimbap.jpg','/home/claude/sanigubi-money/seed/receipts/2026-10/r3-coupang.jpg'])
     pg.wait_for_selector('#prog >> text=2장 올렸어요', timeout=15000)
     print('편집 화면 사진:', pg.locator('.pitem').count())
     pg.locator('.pitem input').last.fill('시험 사진'); pg.locator('.pitem input').last.dispatch_event('change'); pg.wait_for_timeout(300)

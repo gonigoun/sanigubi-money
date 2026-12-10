@@ -1,13 +1,19 @@
 rules_version = '2';
 // 산이구비 재정 공개 — 누구나 읽기, 관리자만 쓰기
+// 관리자 = 사이트 주인(아래 목록) + 주인이 승인한 사람(admins 모음)
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // 관리자 Google 계정 목록 (firebase-config.js 의 ADMIN_EMAILS 와 같게)
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    // 사이트 주인 (firebase-config.js 의 OWNER_EMAILS 와 같게)
+    function isOwner() {
+      return signedIn() && request.auth.token.email in ['gonigoun@gmail.com'];
+    }
     function isAdmin() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email in ['gonigoun@gmail.com'];
+      return isOwner() || (signedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email)));
     }
 
     // 월별 정산
@@ -20,6 +26,24 @@ service cloud.firestore {
     match /photos/{photoId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // 승인된 관리자 (문서 id = 이메일) — 주인만 승인·해제
+    match /admins/{email} {
+      allow read: if isOwner() || (signedIn() && request.auth.token.email == email);
+      allow write: if isOwner();
+    }
+
+    // 관리자 신청 (문서 id = 신청자 uid) — 본인만 신청·취소, 주인이 보고 지움
+    match /adminRequests/{uid} {
+      allow read: if isOwner() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+      allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
+      allow update: if false;
     }
 
     // 그 밖의 곳은 모두 막기

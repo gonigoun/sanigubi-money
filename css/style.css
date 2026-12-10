@@ -161,3 +161,5 @@ textarea{min-height:70px;resize:vertical}
 .statusbox.done{background:var(--pine-soft);border:1px solid transparent}
 .statusbox.done b{color:var(--pine)}
 .chip.yearchip{background:transparent;border:1px solid var(--pine);color:var(--pine);font-weight:700}
+.panel h3.sub{font-family:var(--body);font-size:14px;color:var(--muted);margin:4px 0 -4px;display:flex;gap:8px;align-items:center}
+.mlist .acts{display:flex;gap:6px;flex-shrink:0}

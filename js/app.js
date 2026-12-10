@@ -1,5 +1,5 @@
 // 청라 산이구비 재정 공개 — 공개 화면 + 관리 화면
-import { firebaseConfig, ADMIN_EMAILS } from '../firebase-config.js';
+import { firebaseConfig, OWNER_EMAILS } from '../firebase-config.js';
 import { compressImage } from './image.js';
 import { readWorkbook, parseSettlementSheet } from './xlsx-lite.js';
 
@@ -45,7 +45,15 @@ async function photosOf(monthId, fresh = false) {
   const p = (await store.listPhotos(monthId)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
   photoCache.set(monthId, p); return p;
 }
-const isAdmin = () => !!(user && ADMIN_EMAILS.includes(user.email) && user.verified !== false);
+// 역할: 'owner'(사이트 주인) · 'admin'(승인된 관리자) · 'none'
+let role = 'none';
+const isAdmin = () => role === 'owner' || role === 'admin';
+const isOwner = () => role === 'owner';
+async function computeRole(u) {
+  if (!u || u.verified === false) return 'none';
+  if (OWNER_EMAILS.includes(u.email)) return 'owner';
+  return (await store.isApprovedAdmin(u.email)) ? 'admin' : 'none';
+}
 
 // ---------- 라우팅 ----------
 function route() {
@@ -203,11 +211,7 @@ async function renderAdmin(editId) {
     $('#login').onclick = async () => { try { await store.signIn(); } catch (e) { toast('로그인하지 못했어요: ' + (e.message || e)); } };
     return;
   }
-  if (!isAdmin()) {
-    app.innerHTML = `<div class="panel"><h2>관리 권한이 없는 계정이에요</h2><p class="help">${esc(user.email)} 계정은 관리자로 등록되어 있지 않아요. 재정총무 계정으로 다시 로그인해 주세요.</p>
-      <div><button type="button" class="btn" id="logout">로그아웃</button></div></div>`;
-    bindBar(); return;
-  }
+  if (!isAdmin()) return renderRequest();
   if (editId) return renderEditor(editId);
   draft = null;
 
@@ -222,10 +226,75 @@ async function renderAdmin(editId) {
         <a class="btn small" href="#admin/${m.id}">편집</a></li>`; }).join('') || '<li class="help">아직 등록된 달이 없어요.</li>'}</ul>
       <div class="row-actions"><a class="btn primary" href="#admin/new">+ 새 달 직접 입력</a>
         ${months.length ? '' : '<button type="button" class="btn" id="seed">처음 자료(2026년 1~10월) 넣기</button>'}</div>
-    </section></div>`;
+    </section>
+    ${isOwner() ? '<section class="panel" id="people"><h2>관리자 관리</h2><p class="help">불러오는 중…</p></section>' : ''}</div>`;
   bindBar();
+  if (isOwner()) renderPeople();
   $('#xlsx').addEventListener('change', onExcel);
   const sb = $('#seed'); if (sb) sb.onclick = () => seed(sb);
+}
+
+// ----- 관리자 신청 (관리자가 아닌 계정) -----
+async function renderRequest() {
+  const seq = renderSeq;
+  app.innerHTML = '<p class="loading">확인하는 중이에요…</p>';
+  const req = await store.getMyRequest(user.uid);
+  if (seq !== renderSeq) return;
+  app.innerHTML = `<div class="panel"><h2>${req ? '관리자 신청을 보냈어요' : '관리자 신청'}</h2>
+    <p class="help">${esc(user.email)} 계정으로 로그인했어요.</p>
+    ${req ? `<p class="pending"><b>사이트 주인의 승인을 기다리는 중이에요.</b><br>승인되면 이 화면을 새로고침했을 때 관리 화면이 열려요.</p>
+      <div class="row-actions"><button type="button" class="btn primary" id="reload">새로고침</button><button type="button" class="btn" id="cancelReq">신청 취소</button><button type="button" class="btn" id="logout">로그아웃</button></div>`
+    : `<p class="help">재정총무를 맡게 되셨다면 이름(닉네임)을 적고 신청해 주세요. 사이트 주인이 승인하면 정산 입력과 영수증 올리기를 할 수 있어요.</p>
+      <label class="f">이름 또는 산악회 닉네임<input id="reqName" type="text" maxlength="40" value="${esc(user.name || '')}" placeholder="예: 새총무 홍길동"></label>
+      <div class="row-actions"><button type="button" class="btn primary" id="sendReq">관리자 신청하기</button><button type="button" class="btn" id="logout">로그아웃</button></div>`}
+    <p><a href="#">← 공개 화면으로</a></p></div>`;
+  bindBar();
+  const send = $('#sendReq');
+  if (send) send.onclick = async () => {
+    const name = $('#reqName').value.trim();
+    if (!name) { toast('이름이나 닉네임을 적어 주세요.'); $('#reqName').focus(); return; }
+    send.disabled = true;
+    try { await store.requestAdmin(user, name); toast('신청을 보냈어요.'); renderRequest(); }
+    catch (e) { send.disabled = false; toast('신청하지 못했어요: ' + (e.message || e)); }
+  };
+  const cancel = $('#cancelReq');
+  if (cancel) cancel.onclick = async () => { try { await store.cancelRequest(user.uid); toast('신청을 취소했어요.'); renderRequest(); } catch (e) { toast('취소하지 못했어요: ' + (e.message || e)); } };
+  const reload = $('#reload');
+  if (reload) reload.onclick = async () => { role = await computeRole(user); route(); };
+}
+
+// ----- 관리자 관리 (사이트 주인만) -----
+async function renderPeople() {
+  const box = $('#people'); if (!box) return;
+  let reqs = [], admins = [];
+  try { [reqs, admins] = await Promise.all([store.listRequests(), store.listAdmins()]); }
+  catch (e) { box.innerHTML = `<h2>관리자 관리</h2><p class="warn">불러오지 못했어요. Firebase 보안 규칙이 최신인지 확인해 주세요. (${esc(e.message || e)})</p>`; return; }
+  if (!$('#people')) return;
+  reqs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  admins.sort((a, b) => (a.approvedAt || 0) - (b.approvedAt || 0));
+  const day = t => t ? new Date(t).toLocaleDateString('ko-KR') : '';
+  box.innerHTML = `<h2>관리자 관리</h2>
+    <p class="help">다른 사람이 '관리자'에서 로그인해 신청하면 여기에 떠요. 승인한 사람은 정산 입력과 영수증 올리기를 할 수 있어요. 관리자를 승인·해제하는 건 사이트 주인만 할 수 있어요.</p>
+    <h3 class="sub">승인 기다리는 신청 <span class="stpill${reqs.length ? '' : ' done'}">${reqs.length}건</span></h3>
+    <ul class="mlist">${reqs.map(r => `<li><span><b>${esc(r.name || '(이름 없음)')}</b><span class="meta"> · ${esc(r.email)} · ${day(r.createdAt)} 신청</span></span>
+      <span class="acts"><button type="button" class="btn small primary" data-approve="${esc(r.uid)}">승인</button><button type="button" class="btn small" data-reject="${esc(r.uid)}">거절</button></span></li>`).join('') || '<li class="help">새 신청이 없어요.</li>'}</ul>
+    <h3 class="sub">지금 관리자</h3>
+    <ul class="mlist">${OWNER_EMAILS.map(e => `<li><span><b>${esc(e)}</b><span class="meta"> · 사이트 주인</span></span></li>`).join('')}
+      ${admins.map(a => `<li><span><b>${esc(a.name || a.email)}</b><span class="meta"> · ${esc(a.email)} · ${day(a.approvedAt)} 승인</span></span>
+      <button type="button" class="btn small danger" data-revoke="${esc(a.email)}">권한 해제</button></li>`).join('')}</ul>`;
+  box.querySelectorAll('[data-approve]').forEach(b => b.onclick = async () => {
+    const r = reqs.find(x => x.uid === b.dataset.approve);
+    if (!confirm(`${r.name} (${r.email}) 님을 관리자로 승인할까요? 정산 입력과 영수증 올리기를 할 수 있게 돼요.`)) return;
+    try { await store.approve(r, user.email); toast('승인했어요.'); renderPeople(); } catch (e) { toast('승인하지 못했어요: ' + (e.message || e)); }
+  });
+  box.querySelectorAll('[data-reject]').forEach(b => b.onclick = async () => {
+    if (!confirm('이 신청을 거절할까요?')) return;
+    try { await store.reject(b.dataset.reject); toast('거절했어요.'); renderPeople(); } catch (e) { toast('처리하지 못했어요: ' + (e.message || e)); }
+  });
+  box.querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => {
+    if (!confirm(`${b.dataset.revoke} 님의 관리자 권한을 해제할까요?`)) return;
+    try { await store.revoke(b.dataset.revoke); toast('권한을 해제했어요.'); renderPeople(); } catch (e) { toast('해제하지 못했어요: ' + (e.message || e)); }
+  });
 }
 
 // ----- 엑셀 불러오기 -----
@@ -496,9 +565,10 @@ async function start() {
   }
   let first = true;
   store.onUser(async u => {
-    const was = isAdmin(); user = u;
+    const wasKey = (user?.email || '') + ':' + role;
+    user = u; role = await computeRole(u);
     if (first) { first = false; route(); return; }
-    if (location.hash.startsWith('#admin') && was !== isAdmin()) { draft = null; route(); }
+    if (location.hash.startsWith('#admin') && wasKey !== (user?.email || '') + ':' + role) { draft = null; route(); }
   });
 }
 start();
