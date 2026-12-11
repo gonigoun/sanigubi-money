@@ -90,7 +90,7 @@ async function renderPublic(selId) {
   const st = totals(sel);
   const yearMonths = doneInYear;
   $('#pageTitle').textContent = `${sel.year}년 재정 공개`;
-  const upd = Math.max(...months.map(m => m.updatedAt || 0));
+  const upd = Math.max(0, ...months.map(m => m.updatedAt || 0));
   $('#updated').textContent = upd ? `최종 업데이트 ${new Date(upd).toLocaleDateString('ko-KR')}` : '';
 
   const ins = (sel.items || []).filter(i => i.type === 'in');
@@ -206,7 +206,8 @@ async function renderAdmin(editId) {
   $('#adminLink').hidden = true;
   $('#pageTitle').textContent = '재정 관리';
   if (!user) {
-    app.innerHTML = `<div class="panel"><h2>관리자 로그인</h2><p class="help">재정총무 Google 계정으로 로그인하면 정산을 입력하고 영수증을 올릴 수 있어요. 회원분들은 로그인 없이 보기만 할 수 있어요.</p>
+    app.innerHTML = `<div class="panel"><h2>관리자 로그인 · 관리자 신청</h2><p class="help">재정총무는 Google 계정으로 로그인하면 정산을 입력하고 영수증을 올릴 수 있어요. 회원분들은 로그인 없이 보기만 할 수 있어요.</p>
+      <p class="pending"><b>처음 재정총무를 맡으셨나요?</b><br>아래 버튼으로 로그인하면 바로 <b>관리자 신청하기</b> 화면이 나와요. 사이트 주인이 승인하면 관리 화면이 열려요. Gmail이 아닌 메일로 만든 Google 계정도 돼요.</p>
       <div><button type="button" class="btn primary" id="login">Google로 로그인</button></div><p><a href="#">← 공개 화면으로</a></p></div>`;
     $('#login').onclick = async () => { try { await store.signIn(); } catch (e) { toast('로그인하지 못했어요: ' + (e.message || e)); } };
     return;

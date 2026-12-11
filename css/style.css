@@ -163,3 +163,6 @@ textarea{min-height:70px;resize:vertical}
 .chip.yearchip{background:transparent;border:1px solid var(--pine);color:var(--pine);font-weight:700}
 .panel h3.sub{font-family:var(--body);font-size:14px;color:var(--muted);margin:4px 0 -4px;display:flex;gap:8px;align-items:center}
 .mlist .acts{display:flex;gap:6px;flex-shrink:0}
+.adminlinks{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.adminlinks[hidden]{display:none}
+footer .adminlinks a{color:var(--ink);font-size:13px}
